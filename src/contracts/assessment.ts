@@ -41,7 +41,7 @@ const messages: Record<string, string> = {
   body: '请提交 JSON 对象',
 }
 
-function invalid(issue: z.core.$ZodIssue) {
+export function invalid(issue: z.core.$ZodIssue) {
   if (issue.code === 'unrecognized_keys') {
     return { ok: false, code: 'UNKNOWN_FIELD', field: issue.keys[0], message: '请求中包含未允许的字段' } as const
   }
@@ -86,6 +86,8 @@ export function validateAnswers(input: unknown) {
 }
 
 export type Answers = z.infer<typeof answers>
+export const submission = z.strictObject({ expectedRevision: revision })
+export const submissionReceipt = z.strictObject({ status: z.literal('completed'), revision })
 export const receipt = z.strictObject({
   nextStep: z.literal([1, 2, 3, 'submit']),
   revision,

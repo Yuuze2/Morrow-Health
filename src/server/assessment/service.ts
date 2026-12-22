@@ -1,7 +1,8 @@
 import 'server-only'
 import type { Assessment, Prisma } from '@prisma/client'
-import { progress, receipt, type Answers, type SaveStep } from '@/contracts/assessment'
+import { progress, receipt, submissionReceipt, type Answers, type SaveStep } from '@/contracts/assessment'
 import { AppError } from '../errors'
+import { prepareHealth } from '../health/registry'
 import { prisma } from '../infrastructure/prisma'
 import type { Actor } from '../session/service'
 
@@ -35,16 +36,18 @@ async function load(actor: Actor, db: Prisma.TransactionClient) {
   return row
 }
 
+// 重入和开通只核对关联，不读取指标。
+async function requireResult(db: Prisma.TransactionClient, row: Pick<Assessment, 'id' | 'revision'>) {
+  const result = await db.assessmentResult.findUnique({
+    where: { assessmentId_sourceRevision: { assessmentId: row.id, sourceRevision: row.revision } },
+    select: { assessmentId: true },
+  })
+  if (!result) throw new AppError('SERVICE_UNAVAILABLE')
+}
+
 export async function getProgress(actor: Actor) {
   const row = await load(actor, prisma)
-  if (row.status === 'completed') {
-    // 只确认关联存在，恢复接口不读取任何计算指标。
-    const result = await prisma.assessmentResult.findUnique({
-      where: { assessmentId_sourceRevision: { assessmentId: row.id, sourceRevision: row.revision } },
-      select: { assessmentId: true },
-    })
-    if (!result) throw new AppError('SERVICE_UNAVAILABLE')
-  }
+  if (row.status === 'completed') await requireResult(prisma, row)
   return progress.parse({
     answers: answersOf(row), nextStep: nextStep(row), revision: row.revision, status: row.status,
   })
@@ -89,5 +92,41 @@ export function saveStep(actor: Actor, command: SaveStep) {
       if (!same(latest)) throw new AppError('REVISION_CONFLICT')
     }
     return saved(latest)
+  }, { isolationLevel: 'ReadCommitted' })
+}
+
+async function replay(tx: Prisma.TransactionClient, row: Assessment, expectedRevision: number) {
+  if (row.status !== 'completed' || row.revision !== expectedRevision) throw new AppError('REVISION_CONFLICT')
+  await requireResult(tx, row)
+  return submissionReceipt.parse({ status: row.status, revision: row.revision })
+}
+
+export function submitAssessment(actor: Actor, expectedRevision: number) {
+  return prisma.$transaction(async tx => {
+    const row = await load(actor, tx)
+    if (row.revision !== expectedRevision) throw new AppError('REVISION_CONFLICT')
+    if (row.status === 'completed') return replay(tx, row, expectedRevision)
+    if (nextStep(row) !== 'submit') throw new AppError('ASSESSMENT_INCOMPLETE')
+
+    const plan = prepareHealth(answersOf(row))
+    if (!plan.ok) throw new AppError(plan.code, plan.field, plan.message)
+
+    // 与编辑竞争同一行。提交只冻结，不改变答案版本。
+    const { count } = await tx.assessment.updateMany({
+      where: { id: row.id, userId: actor.userId, status: 'draft', revision: expectedRevision },
+      data: { status: 'completed' },
+    })
+    if (!count) return replay(tx, await load(actor, tx), expectedRevision)
+
+    const generatedAt = new Date()
+    const { bmi, dailyCalories, targetDate } = plan.compute(generatedAt)
+    await tx.assessmentResult.create({
+      data: {
+        assessmentId: row.id, sourceRevision: row.revision, algorithmVersion: plan.version,
+        generatedAt, bmi, dailyCalories, targetDate: new Date(targetDate + 'T00:00:00Z'),
+      },
+      select: { assessmentId: true },
+    })
+    return submissionReceipt.parse({ status: 'completed', revision: row.revision })
   }, { isolationLevel: 'ReadCommitted' })
 }

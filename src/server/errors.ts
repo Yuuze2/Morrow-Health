@@ -6,6 +6,7 @@ export const errors = {
   METHOD_NOT_ALLOWED: [405, '该路径不支持此请求方法'],
   STEP_OUT_OF_ORDER: [409, '请先完成之前的步骤'],
   REVISION_CONFLICT: [409, '进度已更新，请核对后再保存'],
+  ASSESSMENT_INCOMPLETE: [409, '请先完成全部测评步骤'],
   ASSESSMENT_FROZEN: [409, '测评已完成，不能继续修改'],
   INVALID_FIELD: [422, '字段值不符合要求'],
   UNKNOWN_FIELD: [422, '请求中包含未允许的字段'],

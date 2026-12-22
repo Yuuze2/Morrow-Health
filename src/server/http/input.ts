@@ -1,3 +1,5 @@
+import type { z } from 'zod'
+import { invalid } from '@/contracts/assessment'
 import { AppError } from '../errors'
 
 // Node 24 的 reviver 提供数字原文。先排除超出的十进制位，再交给 Zod 检查范围和类型。
@@ -25,4 +27,11 @@ export async function readBody(req: Request, allowEmpty = false): Promise<unknow
   } catch {
     throw new AppError('INVALID_JSON')
   }
+}
+
+export async function parseBody<T>(req: Request, schema: z.ZodType<T>, allowEmpty = false) {
+  const parsed = schema.safeParse(await readBody(req, allowEmpty))
+  if (parsed.success) return parsed.data
+  const issue = invalid(parsed.error.issues[0])
+  throw new AppError(issue.code, issue.field, issue.message)
 }
