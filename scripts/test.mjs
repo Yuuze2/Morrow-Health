@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -74,6 +75,7 @@ try {
   }
   await startApp()
   if (stage === 'independent') {
+    env.HEALTH_TEST_ADAPTER ??= fileURLToPath(new URL('../tests/support/health-adapter.mjs', import.meta.url))
     const suite = spawn(process.execPath, ['--test', '--test-isolation=none', '--test-reporter=dot',
       'tests/independent/contract.test.mjs'], { env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
     let verified = false

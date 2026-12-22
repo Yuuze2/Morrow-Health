@@ -1,6 +1,9 @@
 import { z } from 'zod'
 
-const weight = z.number().min(25).max(300).refine(kg => Number.isInteger(kg * 10), '体重最多保留一位小数')
+const weight = z.number().min(25).max(300).refine(kg => {
+  const units = kg * 10
+  return Number.isInteger(units) && units / 10 === kg
+}, '体重最多保留一位小数')
 const revision = z.int().nonnegative()
 const basic = { sex: z.enum(['female', 'male']), age: z.int().min(18).max(99) }
 const body = {
@@ -11,7 +14,8 @@ const body = {
 }
 const activity = { exerciseFrequency: z.enum(['never', 'monthly', 'weekly', 'daily']) }
 const first = z.strictObject({ ...basic, expectedRevision: revision })
-const second = z.strictObject({ ...body, expectedRevision: revision }).superRefine((values, ctx) => {
+const bodyFields = z.strictObject(body)
+function validateGoal(values: z.infer<typeof bodyFields>, ctx: z.RefinementCtx) {
   const { goal, heightCm, weightKg, targetWeightKg } = values
   const current = weightKg * 10
   const target = targetWeightKg * 10
@@ -24,7 +28,8 @@ const second = z.strictObject({ ...body, expectedRevision: revision }).superRefi
     // 用 0.1 kg 与 cm 直接比较未舍入的目标 BMI。
     issue('目标体重过低，目标 BMI 须达到 18.5')
   }
-})
+}
+const second = bodyFields.extend({ expectedRevision: revision }).superRefine(validateGoal)
 const third = z.strictObject({ ...activity, expectedRevision: revision })
 
 const messages: Record<string, string> = {
@@ -70,7 +75,16 @@ export const fields = {
   2: ['goal', 'heightCm', 'weightKg', 'targetWeightKg'],
   3: ['exerciseFrequency'],
 } as const
-const answers = z.strictObject({ ...basic, ...body, ...activity }).partial()
+const answerFields = z.strictObject({ ...basic, ...body, ...activity })
+const answers = answerFields.partial()
+const complete = answerFields.superRefine(validateGoal)
+
+export function validateAnswers(input: unknown) {
+  const result = complete.safeParse(input)
+  if (!result.success) return invalid(result.error.issues[0])
+  return { ok: true, values: result.data } as const
+}
+
 export type Answers = z.infer<typeof answers>
 export const receipt = z.strictObject({
   nextStep: z.literal([1, 2, 3, 'submit']),
