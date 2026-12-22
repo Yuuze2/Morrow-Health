@@ -9,24 +9,63 @@ function numberSource(key: string, value: unknown, context?: { source?: string }
   if (!context?.source || !Number.isFinite(value)) return NaN
   const [mantissa, exponent = '0'] = context.source.split(/e/i)
   const digits = mantissa.replace('.', '').replace(/^-/, '')
-  const significant = digits.replace(/0+$/, '')
-  if (!significant) return 0
+  let end = digits.length
+  while (end && digits[end - 1] === '0') end--
+  if (!end) return 0
   const fraction = mantissa.split('.')[1]?.length ?? 0
-  const places = fraction - Number(exponent) - (digits.length - significant.length)
+  const places = fraction - Number(exponent) - (digits.length - end)
   return places <= (key === 'weightKg' || key === 'targetWeightKg' ? 1 : 0) ? value : NaN
 }
 
+const maxBytes = 16 * 1024
+
+async function readLimitedText(req: Request) {
+  if (Number(req.headers.get('content-length')) > maxBytes) throw new AppError('PAYLOAD_TOO_LARGE')
+  if (!req.body) return ''
+  const reader = req.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > maxBytes) {
+        void reader.cancel().catch(() => {})
+        throw new AppError('PAYLOAD_TOO_LARGE')
+      }
+      if (value.byteLength) chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size))
+  } catch (error) {
+    if (error instanceof TypeError) throw new AppError('INVALID_JSON')
+    throw error
+  }
+}
+
 export async function readBody(req: Request, allowEmpty = false): Promise<unknown> {
-  const raw = await req.text()
+  const raw = await readLimitedText(req)
   if (!raw && allowEmpty) return {}
   if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new AppError('INVALID_JSON')
   }
+  let parsed: unknown
   try {
-    return JSON.parse(raw, numberSource)
-  } catch {
-    throw new AppError('INVALID_JSON')
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new AppError('INVALID_JSON')
+    throw error
   }
+  // 所有写接口都只允许一层标量。非法结构直接交给严格 schema 定位，
+  // 避免 reviver 递归访问深层子树。所有可能通过校验的数字仍按原文检查。
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return parsed
+  const values = Object.values(parsed)
+  if (values.some(v => v !== null && typeof v === 'object')) return parsed
+  return values.some(v => typeof v === 'number') ? JSON.parse(raw, numberSource) : parsed
 }
 
 export async function parseBody<T>(req: Request, schema: z.ZodType<T>, allowEmpty = false) {

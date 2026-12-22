@@ -18,8 +18,14 @@
 1. **定位路径和方法。** 仅 `1`、`2`、`3` 是有效步骤路径段，`0`、`4`、附加 ID 等返回 404。已知路径用错方法返回 405 并设置 `Allow`。对 Next.js 支持的方法显式接入统一错误处理，尤其是 `GET /pay`。为未匹配的 API 子路径提供兜底 Route Handler，避免回落到 HTML 错误页。HTTP HEAD 只发响应头。[Route Handler 方法约定](https://nextjs.org/docs/app/api-reference/file-conventions/route)
 2. **识别 Session。** 除 `POST /sessions` 外先解析 Cookie 并查库，缺失、伪造、撤销或过期返回 401。数据库不可达返回 503。只有显式建会话可在凭证无效时创建独立用户。已登录的失败请求不会创建另一账号。
 3. **限定来源和输入。** 浏览器写请求校验 `Origin` 与配置的 `APP_ORIGIN` 完全一致。拒绝跨站来源及 `Origin: null`。无 Origin 的命令行客户端可携带 Cookie 和 JSON 请求，浏览器的跨站 Fetch Metadata 也拒绝。禁用跨站凭证共享。所有接口业务查询参数集合为空，夹带身份、订阅、结果、`order` 或未知键返回 422。额外 `isMember` Cookie 不参与授权。[OWASP 来源校验](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
-4. **区分语法和语义。** 写入 JSON 使用 `Content-Type: application/json`。缺少必需正文、截断、裸 `NaN`、裸 `Infinity` 为 400。语法合法但根为数组、null、错误类型、`1e309`、未知键均为 422。Zod 只收严格对象，不使用 coercion、隐式默认值或自动丢弃未知键。有多个错误时按字段声明顺序返回首个，未知键返回字段名，不回显字段值。
+4. **限制正文并区分语法和语义。** 建号、保存、最终提交、模拟支付均使用 UTF-8 JSON，非空正文须声明 `Content-Type: application/json`。每个请求正文最多 16 KiB（16,384 字节，含空白），恰好达到上限仍正常校验。声明长度或实际读取的累计字节数超过上限时，优先于 JSON 解析返回 413 `PAYLOAD_TOO_LARGE`。分块传输同样受限。缺少必需正文、截断、裸 `NaN`、裸 `Infinity` 为 400。语法合法但根为数组、null、错误类型、`1e309`、未知键均为 422。Zod 只收严格对象，不使用 coercion、隐式默认值或自动丢弃未知键。有多个错误时按字段声明顺序返回首个，未知键返回字段名，不回显字段值。
 5. **判业务状态、执行、投影。** 所有读写从 Session 派生用户范围，校验成功才进入写操作。事务提交后才发成功回执。所有会话相关响应含错误均设 `Cache-Control: no-store`，不通过静态生成、共享缓存或预取分发私人数据。统一映射响应，禁止直接序列化 Prisma 行、异常和 Zod 原始错误。
+
+### 嵌套 JSON 与数字精度
+
+限额内先检查完整 JSON 语法，按顶层字段判断语义，不单设嵌套深度限制。所有写接口都只接受扁平对象。若其他字段合法，额外的 `extra` 即使包含 3,500 层数组，也返回 422 `UNKNOWN_FIELD`，`field=extra`。把同一个数组传给 `age` 返回 422 `INVALID_FIELD`，`field=age`。根数组定位到 `body`。缺少闭合括号则属于语法错误，返回 400。
+
+所有可能保存的数字都用原文复核。嵌套结构由严格 schema 拒绝，无需递归遍历子树。任何语法、字段或限额错误均不写库。
 
 ## Session 与进度
 
@@ -147,7 +153,7 @@ curl -sS -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d '{}' 
 
 | HTTP | 稳定 code | 触发条件与前端处理 |
 | --- | --- | --- |
-| 400 | `INVALID_JSON` | JSON 语法错误，检查请求编码 |
+| 400 | `INVALID_JSON` | 缺少必需正文、媒体类型或 UTF-8 编码不合规、JSON 语法错误 |
 | 401 | `SESSION_REQUIRED` | 无有效凭证，清除屏幕上的个人数据，允许显式重新开始 |
 | 403 | `ORIGIN_REJECTED` | 写请求来源不受信任，终止操作 |
 | 404 | `NOT_FOUND` | 未定义路径、步骤或额外 ID，不发起自动补写 |
@@ -155,6 +161,7 @@ curl -sS -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d '{}' 
 | 409 | `STEP_OUT_OF_ORDER`、`ASSESSMENT_INCOMPLETE` | 跳步，或提交时有缺步。重读进度 |
 | 409 | `REVISION_CONFLICT`、`ASSESSMENT_FROZEN` | 版本冲突或已完成编辑。重读、核对，已完成则转结果 |
 | 409 | `ASSESSMENT_NOT_COMPLETED` | 未提交先查结果或支付，恢复到当前步骤 |
+| 413 | `PAYLOAD_TOO_LARGE` | 正文超过 16 KiB，缩小后再提交 |
 | 422 | `INVALID_FIELD`、`UNKNOWN_FIELD` | 字段缺失、类型、范围、精度、关联规则或额外键。返回具体 `field`，根对象错误用 `body` |
 | 503 | `SERVICE_UNAVAILABLE` | 会话、订阅、结果关系异常或依赖失败。保留输入，隐藏未核实的权益，用读接口核实后再重试 |
 

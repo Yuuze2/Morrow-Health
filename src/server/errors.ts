@@ -9,6 +9,7 @@ export const errors = {
   ASSESSMENT_INCOMPLETE: [409, '请先完成全部测评步骤'],
   ASSESSMENT_NOT_COMPLETED: [409, '请先提交测评'],
   ASSESSMENT_FROZEN: [409, '测评已完成，不能继续修改'],
+  PAYLOAD_TOO_LARGE: [413, '请求正文不能超过 16 KiB'],
   INVALID_FIELD: [422, '字段值不符合要求'],
   UNKNOWN_FIELD: [422, '请求中包含未允许的字段'],
   SERVICE_UNAVAILABLE: [503, '暂时无法确认进度，请稍后重试'],
