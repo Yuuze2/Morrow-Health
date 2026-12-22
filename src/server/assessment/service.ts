@@ -69,6 +69,8 @@ function saved(row: Assessment) {
   return receipt.parse({ nextStep: nextStep(row), revision: row.revision })
 }
 
+const maxRevision = 2_147_483_647 // PostgreSQL INTEGER
+
 export function saveStep(actor: Actor, command: SaveStep) {
   const changes = columns(command)
   const same = (row: Assessment) => Object.entries(changes)
@@ -79,6 +81,7 @@ export function saveStep(actor: Actor, command: SaveStep) {
     checkDraft(row, command.step)
     if (same(row)) return saved(row)
     if (row.revision !== command.expectedRevision) throw new AppError('REVISION_CONFLICT')
+    if (row.revision === maxRevision) throw new AppError('REVISION_EXHAUSTED')
 
     // 完成测评不会增加 revision，因此还必须同时限定 draft。
     const { count } = await tx.assessment.updateMany({

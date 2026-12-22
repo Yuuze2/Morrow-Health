@@ -6,6 +6,7 @@ export const errors = {
   METHOD_NOT_ALLOWED: [405, '该路径不支持此请求方法'],
   STEP_OUT_OF_ORDER: [409, '请先完成之前的步骤'],
   REVISION_CONFLICT: [409, '进度已更新，请核对后再保存'],
+  REVISION_EXHAUSTED: [409, '草稿版本已达上限，已保存的答案仍然保留，无法继续修改'],
   ASSESSMENT_INCOMPLETE: [409, '请先完成全部测评步骤'],
   ASSESSMENT_NOT_COMPLETED: [409, '请先提交测评'],
   ASSESSMENT_FROZEN: [409, '测评已完成，不能继续修改'],

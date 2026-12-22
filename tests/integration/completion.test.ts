@@ -270,3 +270,39 @@ test('X10 事务内写后结果丢失，最终 DTO 核验失败时回滚开通',
   }
   expect(await pay(cookie)).toStrictEqual(paid)
 })
+
+const lastRevision = 2_147_483_647
+
+test('X12 最后一次变更、旧版同值重放和耗尽时的提交与冻结', async () => {
+  const { cookie, id } = await draft()
+  const edit = (age: number, expectedRevision: number, status: number) =>
+    api(cookie, '/assessment/steps/1', status, { ...A[0], age, expectedRevision }, 'PUT')
+  await db.query('UPDATE assessments SET revision=$1 WHERE user_id=$2', [lastRevision - 1, id])
+  const saved = { nextStep: 'submit', revision: lastRevision }
+  expect(await edit(35, lastRevision - 1, 200)).toStrictEqual(saved)
+  const full = await snapshot(id)
+  expect(full).toMatchObject({ age: 35, revision: lastRevision, status: 'draft' })
+  expect(await edit(35, lastRevision - 1, 200)).toStrictEqual(saved)
+  expect(await edit(35, lastRevision, 200)).toStrictEqual(saved)
+  expect((await edit(36, lastRevision - 1, 409)).code).toBe('REVISION_CONFLICT')
+  expect((await edit(36, lastRevision, 409)).code).toBe('REVISION_EXHAUSTED')
+  expect(await snapshot(id)).toStrictEqual(full)
+  const receipt = { status: 'completed', revision: lastRevision }
+  expect(await submit(cookie, 200, lastRevision)).toStrictEqual(receipt)
+  const frozen = await snapshot(id)
+  expect(frozen.result.source_revision).toBe(lastRevision)
+  expect(await submit(cookie, 200, lastRevision)).toStrictEqual(receipt)
+  expect((await edit(35, lastRevision, 409)).code).toBe('ASSESSMENT_FROZEN')
+  expect(await snapshot(id)).toStrictEqual(frozen)
+})
+
+test('X12 耗尽时并发补填不得部分写入或改变原有行版本', async () => {
+  const { cookie, id } = await draft(1)
+  await db.query('UPDATE assessments SET revision=$1 WHERE user_id=$2', [lastRevision, id])
+  const before = await snapshot(id)
+  const fill = () => api(cookie, '/assessment/steps/2', 409, { ...A[1], expectedRevision: lastRevision }, 'PUT')
+  const responses = await Promise.all([fill(), fill()])
+  for (const dto of responses) expect(dto.code).toBe('REVISION_EXHAUSTED')
+  expect((await submit(cookie, 409, lastRevision)).code).toBe('ASSESSMENT_INCOMPLETE')
+  expect(await snapshot(id)).toStrictEqual(before)
+})
