@@ -130,3 +130,13 @@ export function submitAssessment(actor: Actor, expectedRevision: number) {
     return submissionReceipt.parse({ status: 'completed', revision: row.revision })
   }, { isolationLevel: 'ReadCommitted' })
 }
+
+export async function requireCompleted(actor: Actor, tx: Prisma.TransactionClient) {
+  const row = await tx.assessment.findUnique({
+    where: { userId: actor.userId },
+    select: { id: true, revision: true, status: true },
+  })
+  if (!row) throw new AppError('SERVICE_UNAVAILABLE')
+  if (row.status !== 'completed') throw new AppError('ASSESSMENT_NOT_COMPLETED')
+  await requireResult(tx, row)
+}

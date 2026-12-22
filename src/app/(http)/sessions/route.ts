@@ -1,19 +1,13 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { AppError } from '@/server/errors'
 import { checkRequest, disallow, handle, json } from '@/server/http/adapter'
-import { readBody } from '@/server/http/input'
+import { parseBody } from '@/server/http/input'
 import { startSession } from '@/server/session/service'
 
 export function POST(req: NextRequest) {
   return handle(async () => {
     checkRequest(req)
-    const parsed = z.strictObject({}).safeParse(await readBody(req, true))
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0]
-      if (issue.code === 'unrecognized_keys') throw new AppError('UNKNOWN_FIELD', issue.keys[0])
-      throw new AppError('INVALID_FIELD', 'body')
-    }
+    await parseBody(req, z.strictObject({}), true)
     const session = await startSession(req.cookies.get('sessionId')?.value)
     if (!session) return json({})
     const response = json({}, 201)

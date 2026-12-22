@@ -134,3 +134,49 @@ test('TC-017A/B 已开通与未开通用户访问相同地址，页面、预取�
     }
   }
 })
+
+const pay = (cookie: string, status = 200) => api(cookie, '/pay', status, {})
+const paid = { subscription_status: 'active' }
+
+test('TC-019A 并发支付只激活一次，重放不写行，降级再开保留首次时间', async () => {
+  const { cookie, id } = await draft()
+  expect((await pay(cookie, 409)).code).toBe('ASSESSMENT_NOT_COMPLETED')
+  await submit(cookie)
+  const before = await snapshot(id)
+  expect(await Promise.all([pay(cookie), pay(cookie)])).toStrictEqual([paid, paid])
+  const active = await snapshot(id)
+  const version = async () => (await db.query('SELECT xmin::text AS tx FROM subscriptions WHERE user_id=$1', [id])).rows
+  const tx = await version()
+  expect(active.subscription.first_activated_at).toBeTruthy()
+  expect(active).toEqual({ ...before, subscription: { ...before.subscription, status: 'active',
+    first_activated_at: active.subscription.first_activated_at } })
+  expect(await pay(cookie)).toStrictEqual(paid)
+  expect(await version()).toEqual(tx)
+  await db.query("UPDATE subscriptions SET status='inactive' WHERE user_id=$1", [id])
+  expect(await result(cookie)).toStrictEqual(preview)
+  expect(await pay(cookie)).toStrictEqual(paid)
+  expect(await snapshot(id)).toEqual(active)
+  expect(await result(cookie)).toStrictEqual({
+    access: 'full', bmi: before.result.bmi, dailyCalories: before.result.daily_calories, targetDate: before.result.target_date,
+  })
+})
+
+test('TC-019B 事务提交前支付失败，回读仍为摘要，重试仅改变订阅', async () => {
+  const { cookie, id } = await draft()
+  await submit(cookie)
+  const before = await snapshot(id)
+  await db.query(`CREATE FUNCTION fail_pay() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN RAISE EXCEPTION 'injected'; END $$;
+    CREATE CONSTRAINT TRIGGER fail_pay AFTER UPDATE ON subscriptions
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_pay()`)
+  try {
+    expect((await pay(cookie, 503)).code).toBe('SERVICE_UNAVAILABLE')
+    expect(await result(cookie)).toStrictEqual(preview)
+    expect(await snapshot(id)).toEqual(before)
+  } finally {
+    await db.query('DROP TRIGGER fail_pay ON subscriptions; DROP FUNCTION fail_pay()')
+  }
+  expect(await pay(cookie)).toStrictEqual(paid)
+  expect((await result(cookie)).access).toBe('full')
+  expect((await snapshot(id)).result).toEqual(before.result)
+})
