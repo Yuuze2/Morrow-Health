@@ -83,3 +83,54 @@ test('TC-013B 结果插入故障回滚冻结，原版本可再次提交', async 
   }
   expect(await submit(cookie)).toStrictEqual(completed)
 })
+
+const preview = { access: 'preview', bmi: 26.63, upgradeMessage: '模拟支付后查看建议摄入量和目标日期' }
+const result = (cookie: string, status = 200) => api(cookie, '/result', status)
+
+test('TC-015B/016A/B 每次按本人当前权限读取已落库的历史结果', async () => {
+  const { id, cookie } = await draft()
+  expect((await result(cookie, 409)).code).toBe('ASSESSMENT_NOT_COMPLETED')
+  await submit(cookie)
+  const row = await snapshot(id)
+  // 模拟历史版本的输出不同于今天重新运行 health-v1 的值。
+  await db.query(`UPDATE assessment_results SET algorithm_version='historical', daily_calories=1801,
+    target_date='2035-10-06', generated_at='2035-01-01T23:59:59Z' WHERE assessment_id=$1`, [row.id])
+  const original = await snapshot(id)
+  expect(await result(cookie + '; isMember=true')).toStrictEqual(preview)
+  expect((await api(cookie, '/result?isMember=true', 422)).field).toBe('isMember')
+  expect(await snapshot(id)).toEqual(original)
+  await db.query("UPDATE subscriptions SET status='active', first_activated_at=now() WHERE user_id=$1", [id])
+  expect(await result(cookie)).toStrictEqual({ access: 'full', bmi: 26.63, dailyCalories: 1801, targetDate: '2035-10-06' })
+  await db.query("UPDATE subscriptions SET status='inactive' WHERE user_id=$1", [id])
+  expect(await result(cookie)).toStrictEqual(preview)
+  expect((await snapshot(id)).result).toEqual(original.result)
+  await db.query('DELETE FROM subscriptions WHERE user_id=$1', [id])
+  expect((await result(cookie, 503)).code).toBe('SERVICE_UNAVAILABLE')
+})
+
+test('TC-017A/B 已开通与未开通用户访问相同地址，页面、预取和错误不含私有数据', async () => {
+  const member = await draft()
+  const free = await draft()
+  await submit(member.cookie)
+  await submit(free.cookie)
+  await db.query("UPDATE subscriptions SET status='active',first_activated_at=now() WHERE user_id=$1", [member.id])
+  const full = await result(member.cookie)
+  expect(full).toMatchObject({ access: 'full', dailyCalories: 1539 })
+  expect(await result(free.cookie)).toStrictEqual(preview)
+  expect((await result('', 401)).code).toBe('SESSION_REQUIRED')
+  for (const { cookie } of [member, free]) {
+    for (const prefetch of [false, true]) {
+      const headers = new Headers({ cookie })
+      if (prefetch) {
+        headers.set('RSC', '1')
+        headers.set('Next-Router-Prefetch', '1')
+      }
+      const page = await fetch(process.env.APP_ORIGIN + '/', { headers })
+      expect(page.status).toBe(200)
+      const text = await page.text()
+      expect(text).not.toContain(cookie.slice('sessionId='.length))
+      expect(text).not.toMatch(/dailyCalories|targetDate|predictionCurve|postgresql:\/\//)
+      expect(text).not.toContain(full.targetDate)
+    }
+  }
+})
