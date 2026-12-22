@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>健康测评 · 独立测试矩阵与执行结果</title>
+<style>
+:root{font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#172e3a;background:#f5f7f8;--line:#dbe2e5}
+*{box-sizing:border-box}body{margin:0}main{max-width:1220px;margin:auto;padding:3rem 4vw}h1{letter-spacing:-1px;margin:.3rem 0;font-size:clamp(24px,4vw,34px)}
+small,dt,.hint{color:#526875}small{font-weight:600;letter-spacing:.1em}p{margin:.4rem 0}
+nav,.bar,summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav{margin:1.6rem 0 1rem}
+button,input,select{font:inherit;color:inherit;padding:8px 12px;background:white;border:1px solid #cdd8dd;border-radius:7px;min-width:0}
+button,select,summary{cursor:pointer}button[aria-pressed=true]{background:#153c50;color:white;border-color:#153c50}
+input{flex:1;min-width:170px}.bar{padding:12px 0}#count{margin:10px 0}
+section{background:white;border-radius:10px;border:1px solid var(--line);overflow:hidden}
+details+details{border-top:1px solid var(--line)}summary{padding:13px 18px;list-style:none;flex-wrap:nowrap}
+summary::-webkit-details-marker{display:none}summary:hover,details[open] summary{background:#f2f7fa}
+summary:after{content:'＋';margin-left:auto;color:#55717d}details[open] summary:after{content:'－'}
+b,code,.req{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}b{min-width:50px}
+i{font-style:normal;font-size:13px;font-weight:600;padding:2px 9px;border-radius:5px;white-space:nowrap;background:#eef2f4;color:#425965}
+i[data-s="失败"]{color:#9c2020;background:#ffedec}i[data-s="阻塞"]{color:#81530b;background:#fff4d9}
+i[data-s="通过"]{color:#126248;background:#e0f4ec}.brief{flex:1;min-width:0;overflow-wrap:anywhere}.req{width:13rem;color:#577182;font-size:12px}
+dl{display:grid;grid-template-columns:135px 1fr;margin:0;padding:8px 20px 18px}dt,dd{margin:0;padding:7px 0;border-bottom:1px solid #eef1f3;overflow-wrap:anywhere}
+dd.err{color:#922c1d;font-weight:600}dd:last-child,dt:last-of-type{border:0}
+.help{background:white;border-radius:8px;margin:1rem 0;border:1px solid var(--line)}.help p{padding:0 1.2rem .8rem}
+@media(max-width:720px){main{padding:20px 12px}summary{gap:7px;padding:12px 10px;font-size:14px}.req{display:none}dl{grid-template-columns:100px 1fr;padding:8px 12px}nav{gap:6px}button{padding:6px 9px}}
+</style>
+<main>
+<small>健康测评系统　/　独立验收</small>
+<h1>测试矩阵与执行结果</h1>
+<p class="hint">按需求、接口或字段查找用例。点击任一行，查看输入、操作、预期响应和数据库断言。</p>
+<nav id="states" aria-label="执行状态"></nav>
+<div class="bar">
+<input type="search" id="q" placeholder="搜索 REQ-008、C001、/pay、目标体重…" aria-label="搜索用例">
+<select id="group" aria-label="场景分组"><option value="">全部分组</option></select>
+<select id="method" aria-label="测试方法"><option value="">全部方法</option></select>
+<button id="reset">清空筛选</button>
+</div>
+<details class="help"><summary>样本、响应与判定说明</summary>
+<p>A 为 female，34 岁，165 cm，72.5 → 65 kg，lose，never。B 为 male，40 岁，180 cm，81 → 81 kg，maintain，weekly。D 仅把 A 当前体重改为 73 kg。A0 到 A3 表示依次保存的组数。免费和会员均已完成。固定生成时刻为 2026-12-22T12:00:00Z。</p>
+<p>保存(v,n) 只含 revision 和 nextStep。完成(v) 只含 completed 状态和原版本。摘要含 access、bmi 和 upgradeMessage，完整结果含 access、bmi、dailyCalories 和 targetDate。快照比较五张表和行版本。</p>
+<p>失败表示直接观察到契约不符。阻塞表示所需入口或前置条件不可用。Q 组为单列的交付和受控环境检查。每行代表一个场景，同一个接口缺口可影响多行。</p>
+</details>
+<p class="hint" id="count" aria-live="polite"></p>
+<section id="list" aria-label="测试用例"></section>
+</main>
+<script>
+const rows=/*CASES*/[]
+const el=id=>document.getElementById(id)
+const groups={H:'HTTP 与会话',V:'输入校验',S:'状态转换',K:'计算与落库',U:'算法单测',C:'并发',F:'故障注入',E:'跨请求',D:'数据库',B:'浏览器',Q:'交付核验'}
+const create=(tag,text,cls='')=>{const item=document.createElement(tag);item.textContent=text;item.className=cls;return item}
+for(const [key,value] of Object.entries(groups)) el('group').add(new Option(key+' · '+value,key))
+for(const m of ['等价','边界','状态','并发','幂等','隔离','异常','交付核验'])el('method').add(new Option(m,m))
+let current=''
+for(const s of ['','通过','失败','阻塞','待核验','环境错误']){
+  const n=rows.filter(r=>!s||r.outcome===s).length
+  if(!n) continue
+  const btn=create('button',(s||'全部')+'  '+n)
+  btn.dataset.s=s
+  btn.onclick=()=>{current=s;render()}
+  el('states').append(btn)
+}
+function detail(r){
+  const row=document.createElement('details')
+  const head=document.createElement('summary')
+  const status=create('i',r.outcome);status.dataset.s=r.outcome
+  head.append(create('b',r.id),status,create('span',r.op+' · '+r.why,'brief'),create('span',r.req,'req'))
+  const data=document.createElement('dl')
+  for(const [key,label] of Object.entries({reason:'实测差异或阻塞',req:'需求编号',method:'测试方法',pre:'前置条件',input:'输入数据',op:'操作步骤',http:'预期 HTTP',response:'预期响应',db:'预期数据库状态',why:'测试理由'})){
+    if(!r[key])continue
+    const value=create('dd','',key==='reason'?'err':'')
+    value.append(create(['input','response','http'].includes(key)?'code':'span',r[key]))
+    data.append(create('dt',label),value)
+  }
+  row.append(head,data)
+  return row
+}
+const items=rows.map(r=>[r,detail(r),Object.values(r).join(' ').toLowerCase()])
+function render(){
+  for(const b of el('states').children)b.setAttribute('aria-pressed',String(b.dataset.s===current))
+  const terms=el('q').value.trim().toLowerCase().split(/\s+/)
+  const list=items.filter(([r,,s])=>(!current||r.outcome===current)&&(!el('group').value||r.group===el('group').value)&&r.method.includes(el('method').value)&&terms.every(t=>s.includes(t)))
+  el('list').replaceChildren(...list.map(x=>x[1]))
+  el('count').textContent='当前显示 '+list.length+' / '+rows.length+' 条'
+}
+el('reset').onclick=()=>{current='';for(const k of ['q','group','method'])el(k).value='';render()}
+for(const k of ['q','group','method'])el(k).oninput=render
+render()
+</script>
+</html>

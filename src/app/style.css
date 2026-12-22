@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light;
+  --ink: #153932;
+  --green: #17604f;
+  --muted: #566d67;
+  --line: #d9e4df;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  padding: clamp(20px, 6vh, 80px) 24px;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #f5f6f0;
+  color: var(--ink);
+  font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+main {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  min-height: 620px;
+  width: min(100%, 1000px);
+  background: white;
+  box-shadow: 0 16px 60px #2148380d;
+  border: 1px solid #e2e7df;
+  border-radius: 26px;
+  overflow: hidden;
+}
+aside { background: #e3efe5; padding: 44px 0 0; display: flex; flex-direction: column }
+.brand, li, .actions, .choices label, .entry, dl div { display: flex; align-items: center; gap: 12px }
+.brand, ol { padding: 0 clamp(24px, 4vw, 52px) }
+.brand { font-size: 21px; font-weight: 700; letter-spacing: .04em; color: var(--green) }
+ol { display: grid; gap: 28px; margin: 66px 0 35px }
+li { color: var(--muted); font-weight: 500 }
+li span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #a4bfb3;
+  font-size: 15px;
+}
+li.done, li[aria-current] { color: var(--green); font-weight: 650 }
+li.done span { background: #c1dece; border-color: transparent }
+li[aria-current] span { background: var(--green); color: white; border-color: var(--green) }
+.hills { width: 100%; margin-top: auto }
+.content { align-self: center; padding: clamp(30px, 5vw, 72px) clamp(38px, 6.5vw, 90px); min-width: 0 }
+h1 { font-size: clamp(26px, 3vw, 35px); line-height: 1.35; letter-spacing: -.02em; margin: 0 0 16px }
+h2 { font-size: 17px; margin: 0 }
+.eyebrow { font-size: 14px; color: var(--green); font-weight: 600; margin-bottom: 16px }
+p { color: var(--muted); line-height: 1.85; margin: 0 0 32px }
+.intro { margin: -6px 0 24px; font-size: 15px }
+.hint { margin: 20px 0 0; font-size: 14px }
+button, input { font: inherit; color: inherit }
+button {
+  border: 1px solid transparent;
+  padding: 13px 24px;
+  font-weight: 600;
+  border-radius: 12px;
+  color: white;
+  background: var(--green);
+  cursor: pointer;
+  min-height: 48px;
+}
+button:disabled { opacity: .65; cursor: wait }
+button:enabled:hover { background: #104839 }
+button:focus-visible, .entry:focus-within, .choices label:focus-within { outline: 3px solid #73af99; outline-offset: 2px }
+.actions { margin-top: 28px; flex-wrap: wrap }
+.actions button:last-child { flex: 1 }
+button.secondary { background: white; color: var(--ink); border-color: var(--line) }
+button.secondary:enabled:hover, button.link:enabled:hover { background: #edf4ef }
+fieldset, legend { margin: 0; padding: 0; border: 0; min-width: 0 }
+.number, legend { display: block; font-size: 15px; font-weight: 600 }
+.number { margin-top: 17px }
+.entry, .choices label {
+  border: 1px solid #c6d6ce;
+  border-radius: 11px;
+  min-height: 52px;
+  padding: 10px 16px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.entry, .choices { margin-top: 7px }
+.entry input { flex: 1; padding: 0; min-width: 0; outline: none; border: none; background: transparent }
+.entry span { color: var(--muted); font-size: 14px }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.choices label { cursor: pointer }
+.choices label:has(:checked) { background: #edf7ee; border-color: var(--green) }
+.choices input { width: 18px; height: 18px; margin: 0; accent-color: var(--green) }
+.entry:has([aria-invalid=true]), [aria-invalid=true] .choices label { border-color: #b72f1a }
+#error { color: #a12d18; margin: 12px 0 0 }
+.notice { background: #fff6e8; padding: 18px; border-radius: 14px; margin-top: 22px }
+.notice p { margin: 4px 0 10px }
+.group { display: grid; grid-template-columns: 1fr auto; align-items: center; border-top: 1px solid var(--line); padding: 12px 0 }
+button.link { color: var(--green); background: transparent; padding: 6px; font-size: 14px; min-height: 38px }
+dl { grid-column: 1 / -1; margin: 6px 0 0; font-size: 15px }
+dl div { justify-content: space-between; margin-top: 4px }
+dt { color: var(--muted) }
+dd { margin: 0; font-weight: 600 }
+@media (max-width: 730px) {
+  body { padding: 0; display: block; background: white }
+  main { display: block; border: none; border-radius: 0; box-shadow: none; min-height: auto }
+  aside { padding: 20px 0; position: relative; overflow: hidden }
+  .brand { font-size: 18px }
+  .hills { display: none }
+  ol { margin: 20px 0 0; display: flex; justify-content: space-between; padding: 0 5vw; gap: 4px }
+  li { font-size: clamp(12px, 3.5vw, 15px); gap: 5px }
+  li span { width: 23px; height: 23px; font-size: 12px }
+  .content { padding: 34px 6vw }
+  .choices { gap: 8px }
+  .choices label { padding: 10px; gap: 8px }
+  button { padding: 12px 16px }
+}

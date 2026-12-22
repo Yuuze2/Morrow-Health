@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("MIGRATION_DATABASE_URL")
+}
+
+enum AssessmentStatus {
+  draft
+  completed
+}
+
+enum Sex {
+  female
+  male
+}
+
+enum Goal {
+  lose
+  maintain
+}
+
+enum ExerciseFrequency {
+  never
+  monthly
+  weekly
+  daily
+}
+
+enum SubscriptionStatus {
+  inactive
+  active
+}
+
+model AppUser {
+  id           String        @id @default(uuid()) @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions     Session[]
+  assessment   Assessment?
+  subscription Subscription?
+
+  @@map("app_users")
+}
+
+model Session {
+  tokenHash Bytes     @id @map("token_hash")
+  userId    String    @map("user_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user      AppUser   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Assessment {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String             @unique @map("user_id") @db.Uuid
+  status            AssessmentStatus   @default(draft)
+  revision          Int                @default(0)
+  sex               Sex?
+  age               Int?               @db.SmallInt
+  goal              Goal?
+  heightCm          Int?               @map("height_cm") @db.SmallInt
+  weight100g        Int?               @map("weight_100g") @db.SmallInt
+  targetWeight100g  Int?               @map("target_weight_100g") @db.SmallInt
+  exerciseFrequency ExerciseFrequency? @map("exercise_frequency")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  user              AppUser            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  result            AssessmentResult?
+
+  @@unique([id, revision])
+  @@map("assessments")
+}
+
+model AssessmentResult {
+  assessmentId     String     @map("assessment_id") @db.Uuid
+  sourceRevision   Int        @map("source_revision")
+  algorithmVersion String     @map("algorithm_version") @db.VarChar(32)
+  bmi              Decimal    @db.Decimal(5, 2)
+  dailyCalories    Int        @map("daily_calories")
+  targetDate       DateTime   @map("target_date") @db.Date
+  generatedAt      DateTime   @map("generated_at") @db.Timestamptz(3)
+  assessment       Assessment @relation(fields: [assessmentId, sourceRevision], references: [id, revision], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([assessmentId, sourceRevision])
+  @@map("assessment_results")
+}
+
+model Subscription {
+  userId           String             @id @map("user_id") @db.Uuid
+  status           SubscriptionStatus @default(inactive)
+  firstActivatedAt DateTime?          @map("first_activated_at") @db.Timestamptz(3)
+  user             AppUser            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("subscriptions")
+}

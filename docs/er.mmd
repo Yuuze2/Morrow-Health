@@ -1,0 +1,45 @@
+erDiagram
+    app_users ||--o{ sessions : "签发"
+    app_users ||--o| assessments : "拥有"
+    app_users ||--o| subscriptions : "当前权益"
+    assessments ||--o| assessment_results : "按提交版本冻结"
+
+    app_users {
+        uuid id PK
+        timestamptz created_at
+    }
+    sessions {
+        bytea token_hash PK
+        uuid user_id FK
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz revoked_at "可空"
+    }
+    assessments {
+        uuid id PK "U1 与 revision 联合唯一"
+        uuid user_id FK, UK
+        AssessmentStatus status
+        int revision "U1 与 id 联合唯一"
+        Sex sex "第1步"
+        smallint age "第1步"
+        Goal goal "第2步"
+        smallint height_cm "第2步"
+        smallint weight_100g "第2步"
+        smallint target_weight_100g "第2步"
+        ExerciseFrequency exercise_frequency "第3步"
+        timestamptz created_at
+    }
+    assessment_results {
+        uuid assessment_id PK, FK "联合键第1列"
+        int source_revision PK, FK "联合键第2列"
+        varchar algorithm_version
+        numeric bmi "5位含2位小数"
+        int daily_calories
+        date target_date
+        timestamptz generated_at
+    }
+    subscriptions {
+        uuid user_id PK, FK
+        SubscriptionStatus status
+        timestamptz first_activated_at "可空"
+    }
