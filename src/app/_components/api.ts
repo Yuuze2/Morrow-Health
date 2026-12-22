@@ -1,4 +1,5 @@
-import { errorBody, progress, receipt, type SaveStep } from '@/contracts/assessment'
+import { paymentReceipt, resultDto } from '@/contracts/result'
+import { errorBody, progress, receipt, submissionReceipt, type SaveStep } from '@/contracts/assessment'
 
 export class ApiFailure extends Error {
   constructor(readonly code: string, message: string, readonly field?: string) {
@@ -30,4 +31,14 @@ export async function save(command: SaveStep) {
   return receipt.parse(await request('/assessment/steps/' + command.step, 'PUT', {
     ...command.values, expectedRevision: command.expectedRevision,
   }))
+}
+
+export async function submit(expectedRevision: number) {
+  return submissionReceipt.parse(await request('/assessment/submit', 'POST', { expectedRevision }))
+}
+export async function readResult() {
+  return resultDto.parse(await request('/result'))
+}
+export async function pay() {
+  return paymentReceipt.parse(await request('/pay', 'POST', {}))
 }

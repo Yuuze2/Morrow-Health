@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Progress, Step } from '@/contracts/assessment'
 import { ApiFailure, read, start } from './_components/api'
-import { AnswerList, steps, titles } from './_components/answers'
+import { Review, Results } from './_components/completion'
+import { steps, titles } from './_components/answers'
 import { StepForm } from './_components/step-form'
 import './style.css'
 
@@ -23,10 +24,11 @@ export default function Home() {
   const [editing, edit] = useState<Step>()
   const [request, setRequest] = useState({ create: false })
 
-  function show(next: View) {
+  const show = useCallback((next: View) => {
     setView(next)
     edit(undefined)
-  }
+  }, [])
+  const expire = useCallback(() => show('start'), [show])
 
   const restore = useCallback((create = false) => {
     setView('loading')
@@ -40,7 +42,7 @@ export default function Home() {
       if (active) show(data)
     })
     return () => { active = false }
-  }, [request])
+  }, [request, show])
 
   useEffect(() => {
     function onShow(event: PageTransitionEvent) {
@@ -85,17 +87,11 @@ export default function Home() {
       {data && <>
         <div className="eyebrow" role="status">{step ? '第 ' + step + ' 步' : '进度'} · 已保存 {count} / 3 步</div>
         {step ? <StepForm key={step + '-' + data.revision} step={step} progress={data}
-          onRestore={show} onExpired={() => show('start')}
+          onRestore={show} onExpired={expire}
           onBack={next === 'submit' || (editing && step === 1)
             ? () => edit(undefined) : step > 1 ? () => edit(step === 3 ? 2 : 1) : undefined} />
-          : <>
-            <h1>{next === 'result' ? '测评已完成' : '三步已保存，待提交'}</h1>
-            {steps.map(i => <section className="group" key={i}>
-              <h2>{titles[i]}</h2>
-              {next === 'submit' && <button className="link" aria-label={'修改' + titles[i]} onClick={() => edit(i)}>修改</button>}
-              <AnswerList step={i} answers={data.answers} />
-            </section>)}
-          </>}
+          : next === 'result' ? <Results onExpired={expire} />
+          : <Review progress={data} onEdit={edit} onRestore={show} onExpired={expire} />}
       </>}
     </section>
   </main>
