@@ -2,12 +2,11 @@ import type { z } from 'zod'
 import { invalid } from '@/contracts/assessment'
 import { AppError } from '../errors'
 
-// Node 24 的 reviver 提供数字原文。先排除超出的十进制位，再交给 Zod 检查范围和类型。
+// 先排除超出的十进制位，再交给 Zod 检查范围和类型。
 // 例如 7250e-2 允许，72.50000000000000001 即使转成了 72.5 仍然拒绝。
-function numberSource(key: string, value: unknown, context?: { source?: string }) {
-  if (typeof value !== 'number') return value
-  if (!context?.source || !Number.isFinite(value)) return NaN
-  const [mantissa, exponent = '0'] = context.source.split(/e/i)
+function preciseNumber(key: string, value: number, source: unknown) {
+  if (typeof source !== 'string' || !Number.isFinite(value)) return NaN
+  const [mantissa, exponent = '0'] = source.split(/e/i)
   const digits = mantissa.replace('.', '').replace(/^-/, '')
   let end = digits.length
   while (end && digits[end - 1] === '0') end--
@@ -60,12 +59,19 @@ export async function readBody(req: Request, allowEmpty = false): Promise<unknow
     if (error instanceof SyntaxError) throw new AppError('INVALID_JSON')
     throw error
   }
-  // 所有写接口都只允许一层标量。非法结构直接交给严格 schema 定位，
-  // 避免 reviver 递归访问深层子树。所有可能通过校验的数字仍按原文检查。
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return parsed
-  const values = Object.values(parsed)
-  if (values.some(v => v !== null && typeof v === 'object')) return parsed
-  return values.some(v => typeof v === 'number') ? JSON.parse(raw, numberSource) : parsed
+  const fields = parsed as Record<string, unknown>
+  if (!Object.values(fields).some(v => typeof v === 'number')) return fields
+
+  // 语法已经验证。完整跳过字符串（包括转义引号），只给字符串外的数字加引号。
+  // 第二次原生解析保留数字原文和键的转义规则，不用递归 reviver 遍历深层未知字段。
+  const quoted = raw.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g,
+    token => token.startsWith('"') ? token : '"' + token + '"')
+  const sources: Record<string, unknown> = JSON.parse(quoted)
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value === 'number') fields[key] = preciseNumber(key, value, sources[key])
+  }
+  return fields
 }
 
 export async function parseBody<T>(req: Request, schema: z.ZodType<T>, allowEmpty = false) {
