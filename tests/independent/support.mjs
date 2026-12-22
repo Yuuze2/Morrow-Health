@@ -27,7 +27,15 @@ if (
 
 export const db = new pg.Client({ connectionString: url.href })
 export const query = async (sql, args) => (await db.query(sql, args)).rows
-export const tables = ['app_users', 'sessions', 'assessments', 'assessment_results', 'subscriptions']
+// Order only by immutable primary keys. Keep every column and xmin in the comparison.
+const primaryKeys = {
+  app_users: 'x.id',
+  sessions: 'x.token_hash',
+  assessments: 'x.id',
+  assessment_results: 'x.assessment_id, x.source_revision',
+  subscriptions: 'x.user_id',
+}
+export const tables = Object.keys(primaryKeys)
 export async function connect() {
   await db.connect()
   await query('SET search_path TO ' + schema)
@@ -73,7 +81,9 @@ export async function snapshot() {
   // All five relations in one statement, including MVCC versions of unchanged rows.
   const expressions = tables.map(
     (t) =>
-      "(SELECT coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('tx',x.xmin::text) ORDER BY to_jsonb(x)::text),'[]') FROM " +
+      "(SELECT coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('tx',x.xmin::text) ORDER BY " +
+      primaryKeys[t] +
+      "),'[]') FROM " +
       t +
       ' x)',
   )
@@ -399,6 +409,12 @@ export async function generated(a, window, values = samples.A, before = a.before
     target_date: day(r.generated_at, days),
     generated_at: r.generated_at,
   })
+  // New results may precede existing UUIDs in the database snapshot.
+  expected[3].sort((a, b) =>
+    a.assessment_id === b.assessment_id
+      ? a.source_revision - b.source_revision
+      : a.assessment_id < b.assessment_id ? -1 : 1,
+  )
   equal(s, expected, '结果值、版本或提交副作用不符')
   return s
 }
