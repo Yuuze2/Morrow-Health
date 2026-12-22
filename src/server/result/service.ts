@@ -1,5 +1,5 @@
 import 'server-only'
-import type { AssessmentStatus, SubscriptionStatus } from '@prisma/client'
+import type { AssessmentStatus, Prisma, SubscriptionStatus } from '@prisma/client'
 import { resultDto } from '@/contracts/result'
 import { AppError } from '../errors'
 import { prisma } from '../infrastructure/prisma'
@@ -13,9 +13,9 @@ type ResultRow = {
   target: string | null
 }
 
-export async function getResult(actor: Actor) {
+export async function getResult(actor: Actor, db: Prisma.TransactionClient = prisma) {
   // 同一语句快照内核验归属、版本和权限。免费请求的两列明细不会离开数据库。
-  const [row] = await prisma.$queryRaw<ResultRow[]>`
+  const [row] = await db.$queryRaw<ResultRow[]>`
     SELECT a.status::text AS assessment, s.status::text AS subscription,
            r.bmi::float8 AS bmi,
            CASE WHEN s.status = 'active' THEN r.daily_calories END AS calories,
@@ -23,6 +23,7 @@ export async function getResult(actor: Actor) {
     FROM assessments a
     LEFT JOIN subscriptions s ON s.user_id = a.user_id
     LEFT JOIN assessment_results r ON r.assessment_id = a.id AND r.source_revision = a.revision
+      AND r.target_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
     WHERE a.user_id = ${actor.userId}::uuid
   `
   if (!row) throw new AppError('SERVICE_UNAVAILABLE')

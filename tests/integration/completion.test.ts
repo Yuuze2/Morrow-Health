@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { afterAll, expect, test } from 'vitest'
 import { db, fixture, snapshot } from '../support/db'
 import { A } from '../support/cases'
@@ -179,4 +180,93 @@ test('TC-019B 事务提交前支付失败，回读仍为摘要，重试仅改变
   expect(await pay(cookie)).toStrictEqual(paid)
   expect((await result(cookie)).access).toBe('full')
   expect((await snapshot(id)).result).toEqual(before.result)
+})
+
+test('X10 日期合同覆盖公元四位年份的上下界，拒绝公元前和五位年份', async () => {
+  const { id, cookie } = await draft()
+  await submit(cookie)
+  const row = await snapshot(id)
+  const change = (date: string) => db.query(
+    'UPDATE assessment_results SET generated_at=$1::date, target_date=$1::date WHERE assessment_id=$2',
+    [date, row.id],
+  )
+  for (const date of ['0001-01-01 BC', '10000-01-01']) {
+    await expect(change(date)).rejects.toMatchObject({ code: '23514', constraint: 'result_target_date_iso' })
+  }
+  for (const date of ['0001-01-01', '9999-12-31']) {
+    await change(date)
+    expect(await pay(cookie)).toStrictEqual(paid)
+    expect((await result(cookie)).targetDate).toBe(date)
+  }
+})
+
+test('X10 带异常存量升级后，首次开通、并发及已开通重放均不修改权益', async () => {
+  const free = await draft()
+  const member = await draft()
+  for (const user of [free, member]) await submit(user.cookie)
+  await pay(member.cookie)
+  const original = await Promise.all([snapshot(free.id), snapshot(member.id)])
+  const migration = await readFile('prisma/migrations/202612230001_result_date_contract/migration.sql', 'utf8')
+  const validated = async () => (await db.query(`SELECT convalidated FROM pg_constraint
+    WHERE conrelid='assessment_results'::regclass AND conname='result_target_date_iso'`)).rows[0].convalidated
+  expect(await validated()).toBe(true)
+  // 仅在启动器的隔离 schema 内用一笔 DDL 事务重建迁移前的数据，再应用真实增量迁移。
+  const tx = await db.connect()
+  try {
+    await tx.query('BEGIN')
+    await tx.query('ALTER TABLE assessment_results DROP CONSTRAINT result_target_date_iso')
+    await tx.query("UPDATE assessment_results SET target_date=DATE '10000-01-01' WHERE assessment_id IN ($1,$2)",
+      original.map(row => row.id))
+    await tx.query(migration)
+    await tx.query('COMMIT')
+  } catch (error) {
+    await tx.query('ROLLBACK')
+    throw error
+  } finally {
+    tx.release()
+  }
+  const subscriptions = async () => (await db.query(`SELECT *, xmin::text AS tx FROM subscriptions
+    WHERE user_id IN ($1,$2) ORDER BY user_id`, [free.id, member.id])).rows
+  try {
+    expect(await validated()).toBe(false)
+    const before = await subscriptions()
+    expect(before.find(s => s.user_id === free.id)).toMatchObject({ status: 'inactive', first_activated_at: null })
+    expect(before.find(s => s.user_id === member.id)).toMatchObject({ status: 'active' })
+    await expect(db.query("UPDATE assessment_results SET target_date=DATE '10001-01-01' WHERE assessment_id=$1",
+      [original[0].id])).rejects.toMatchObject({ code: '23514', constraint: 'result_target_date_iso' })
+    for (const user of [free, member]) {
+      const saved = await snapshot(user.id)
+      expect(saved.result.target_date).toBe('10000-01-01')
+      expect((await result(user.cookie, 503)).code).toBe('SERVICE_UNAVAILABLE')
+      const responses = await Promise.all([pay(user.cookie, 503), pay(user.cookie, 503)])
+      expect(responses.map(r => r.code)).toEqual(['SERVICE_UNAVAILABLE', 'SERVICE_UNAVAILABLE'])
+      expect(await snapshot(user.id)).toEqual(saved)
+    }
+    expect(await subscriptions()).toEqual(before)
+  } finally {
+    for (const row of original) {
+      await db.query('UPDATE assessment_results SET target_date=$1 WHERE assessment_id=$2', [row.result.target_date, row.id])
+    }
+    await db.query('ALTER TABLE assessment_results VALIDATE CONSTRAINT result_target_date_iso')
+  }
+  expect(await validated()).toBe(true)
+  expect(await pay(free.cookie)).toStrictEqual(paid)
+  expect((await result(free.cookie)).access).toBe('full')
+})
+
+test('X10 事务内写后结果丢失，最终 DTO 核验失败时回滚开通', async () => {
+  const { id, cookie } = await draft()
+  await submit(cookie)
+  const before = await snapshot(id)
+  await db.query(`CREATE FUNCTION lose_result() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN DELETE FROM assessment_results r USING assessments a
+      WHERE a.user_id=NEW.user_id AND r.assessment_id=a.id; RETURN NEW; END $$;
+    CREATE TRIGGER lose_result AFTER UPDATE ON subscriptions FOR EACH ROW EXECUTE FUNCTION lose_result()`)
+  try {
+    expect((await pay(cookie, 503)).code).toBe('SERVICE_UNAVAILABLE')
+    expect(await snapshot(id)).toEqual(before)
+  } finally {
+    await db.query('DROP TRIGGER lose_result ON subscriptions; DROP FUNCTION lose_result()')
+  }
+  expect(await pay(cookie)).toStrictEqual(paid)
 })

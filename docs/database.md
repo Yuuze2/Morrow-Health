@@ -99,7 +99,7 @@ erDiagram
 | `assessment_results.algorithm_version` | varchar(32)，Prisma String | 必填、去空格非空，示例 `health-v1`，由算法注册表提供 |
 | `assessment_results.bmi` | numeric(5,2)，Prisma Decimal | 正有限值，允许 370.37。投影时显式转 number，避免 Decimal 变成字符串 |
 | `assessment_results.daily_calories` | integer | 正整数 kcal/天 |
-| `assessment_results.target_date` | date | 有限日历日期，不早于生成时间对应的 UTC 日期 |
+| `assessment_results.target_date` | date | 公元 0001-01-01 至 9999-12-31，不早于生成时间对应的 UTC 日期 |
 | `assessment_results.generated_at` | timestamptz(3) | 首次成功提交选定的同一业务时刻，重放不改 |
 | `subscriptions.user_id` | uuid | PK 兼 FK → `app_users.id`，每个用户最多一行当前权益 |
 | `subscriptions.status` | SubscriptionStatus，默认 `inactive` | `inactive`、`active`。API 支付回执将该字段映射为 `subscription_status` |
@@ -129,6 +129,7 @@ erDiagram
 | `revision_consistency` | 空草稿必须为 0。已有答案时版本至少为已填组数，回改允许更大。已填组数可用 `num_nonnulls(sex, goal, exercise_frequency)` |
 | `completion_valid` | completed 要求第 3 步非空（结合前缀和整组约束即七项齐全），减重时目标更低，维持时二者相等 |
 | `result_values` | 来源版本 ≥ 3，`btrim(algorithm_version) <> ''`，`bmi > 0 AND bmi < 1000`，`daily_calories > 0`，`isfinite(target_date)` 且 `target_date >= (generated_at AT TIME ZONE 'UTC')::date` |
+| `result_target_date_iso` | `target_date` 在公元 0001-01-01 至 9999-12-31 之间，保证四位年份可无歧义表示 |
 | `subscription_active_time` | `status <> 'active' OR first_activated_at IS NOT NULL`。首次时间不覆盖由条件更新保证 |
 
 **TC-009C 的准备方式。** 先正常保存 A3。仅在隔离库由夹具把草稿目标改为 750（75 kg），保留其他字段和版本。此时结构完整、单值合法。目标方向约束在 completed 时生效，草稿可模拟历史脏值。提交前重新校验应先返回 422，字段为 `targetWeightKg`，草稿保持原样。不能通过移除外键、关闭约束或伪造提交响应通过测试。目标 BMI 阈值归版本化规则，保存和提交都校验。
@@ -144,7 +145,7 @@ erDiagram
 | 建号 | 查已有凭证。无有效凭证时一次写四张表，全部成功后再发 Cookie。凭证摘要碰撞则整笔回滚并重新生成 | 有效 Session 返回原身份。无凭证的独立建号请求没有共同身份，客户端合并首次并发点击 |
 | 保存 | 查本人测评，按 [API 优先级](api.md#保存的优先级) 校验。以 `id + user_id + status=draft + revision=expectedRevision` 同时为条件执行 `updateMany`，只写该步及 `revision += 1`。取写后值推导 nextStep | 已完成 409。仍为草稿且该步全组值相同则 200 返回最新进度。其他冲突 409，不再写 |
 | 提交 | 查本人当前行，版本不符则冲突，已完成同版则核对结果并直接返回。草稿检查完整性，选择算法版本并对七项做全量校验。以同一条件把 draft 改成 completed，版本不变。胜方采用本次校验所用的算法版本，取一次时钟，计算并校验三项输出，插入整行结果后一起提交 | 重读若 completed 且同版本且对应结果存在，只回完成回执。版本改变 409。已完成缺结果 503 |
-| 模拟开通 | 先核对本人 completed 与对应结果存在。按本人 `user_id` 和 `status=inactive` 条件更新为 active，首次时间取 `COALESCE(first_activated_at, 本次时刻)`。用事务内参数化语句表达该原子更新 | 重读本人已 active 则 200。订阅缺行、状态异常或依赖不可用则 503，不临时插入第二行 |
+| 模拟开通 | 在事务中复用结果查询核对本人 completed、同版结果、日期范围和订阅。已能读到 full 时直接返回。其余按本人 `user_id` 和 `status=inactive` 条件更新为 active，首次时间取 `COALESCE(first_activated_at, 本次时刻)`。用事务内参数化语句表达该原子更新 | 无论条件更新影响一行还是零行，事务内用新语句核验 full DTO，成功才提交。关联或输出异常返回 503，回滚本次写入 |
 
 **事务失败与重放。** 计算参数不合法返回 422，未知算法配置、写入失败或依赖不可用返回 503。先抛出使事务回滚，再在事务外映射 HTTP。若提交阶段连接丢失，不能断言数据库已回滚，先按 API 的读回路径核实。不要把所有唯一违规直接解释为成功。发生预期重复键时须退出失败事务，用新事务按本人、状态、版本及完整结果核对，其他完整性异常记为 503。
 
@@ -165,3 +166,20 @@ erDiagram
 1. 建立 Prisma enum、模型、关联、唯一键、索引及约束名称，使用数据库外键。开发库执行 `prisma migrate dev --create-only`，审查联合键列序、引用动作和类型，在 SQL 迁移补齐上述 CHECK。将 schema 和迁移一起提交。[Prisma 自定义迁移](https://www.prisma.io/docs/orm/prisma-migrate/workflows/unsupported-database-features)
 2. 空测试库使用测试专用连接执行 `prisma migrate deploy`，应用启动前完成 `prisma generate`。通过 `pg_constraint`、`pg_indexes` 与列目录核对主外键、枚举、可空性、精度及索引，逐条对照 ER 图。演示库单独部署同一迁移，测试夹具不随部署执行。
 3. TC-022A 走 A会员、B免费并重启。TC-022B 分别验证孤儿、同版重复、第二份订阅。补测不存在的来源版本、部分第 2 步、跳过第 1 步、active 无开通时间。除目标违规外其他字段均合法。分别检查 SQLSTATE 23503、23505 或 23514 和约束名，随后回滚并回查原记录。
+
+
+## X10 存量日期升级
+
+[增量迁移](../prisma/migrations/202612230001_result_date_contract/migration.sql) 先用 `NOT VALID` 拦截新增和修改的越界行，再尝试校验存量。干净库直接完成。存在越界行时保留原值和新写保护，发出警告。应用对该结果的读取、首次开通和重放返回 503，保留原订阅与首次时间。缺少可信依据时不猜测日期，也不自动降级或补写权益。
+
+在目标 schema 中由维护角色查询约束状态及需要核查的联合键。只在依据原始业务记录校正并确认越界行数为零后执行末条验证语句。
+
+```sql
+SELECT convalidated FROM pg_constraint
+WHERE conrelid = 'assessment_results'::regclass AND conname = 'result_target_date_iso';
+
+SELECT assessment_id, source_revision FROM assessment_results
+WHERE target_date NOT BETWEEN DATE '0001-01-01' AND DATE '9999-12-31';
+
+ALTER TABLE assessment_results VALIDATE CONSTRAINT result_target_date_iso;
+```

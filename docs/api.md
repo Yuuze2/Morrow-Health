@@ -99,13 +99,15 @@ A3 的 `POST /assessment/submit` 只发送 `{"expectedRevision":3}`。不收答�
 {"access":"full","bmi":26.63,"dailyCalories":1539,"targetDate":"2027-04-06"}
 ```
 
-两种结果的 `bmi` 都为 number，B 的 25.00 可输出为 25。`dailyCalories` 是正整数，单位 kcal/天。`targetDate` 是有效的 UTC 日历日期字符串 `YYYY-MM-DD`。提示语只说明能解锁的内容，不透露数值。草稿读取结果返回 409。订阅缺行或查询失败返回 503。订阅降级后即使保持同一 Cookie，也只能读到免费 DTO。
+两种结果的 `bmi` 都为 number，B 的 25.00 可输出为 25。`dailyCalories` 是正整数，单位 kcal/天。`targetDate` 是有效的 UTC 日历日期字符串 `YYYY-MM-DD`，范围为公元 0001-01-01 到 9999-12-31。提示语只说明能解锁的内容，不透露数值。草稿读取结果返回 409。订阅缺行或查询失败返回 503。订阅降级后即使保持同一 Cookie，也只能读到免费 DTO。
 
 `POST /pay` 仅在用户确认弹窗时发送 `{}`。未完成返回 409。首次开通、已开通重放、并发重试都在确认事务成功后返回同一回执
 
 ```json
 {"subscription_status":"active"}
 ```
+
+首次开通和重放都要求本人的同版结果可交付。存量日期越界、结果缺失或会员 DTO 校验失败时返回 503 `SERVICE_UNAVAILABLE`，本次开通不会生效，原状态与首次时间保持不变。越界日期的 `GET /result` 同样返回 503，处理见[存量日期升级](database.md#x10-存量日期升级)。
 
 此回执不包含结果。立即用同一 Cookie 再读 `GET /result`，只有 `access=full` 才显示两项付费指标。关闭弹窗不发写请求。若支付失败或响应丢失，先重读结果，仍为摘要可再次确认，503 时保留重试入口。
 
