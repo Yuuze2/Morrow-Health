@@ -1,0 +1,26 @@
+name: Public browser check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked dependencies and browser
+        run: |
+          npm install --global pnpm@12.15.0
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Exercise the public deployment with two new browser contexts
+        run: pnpm exec playwright test --config scripts/hosted.config.mjs
+      - name: Show the page title on failure
+        if: failure()
+        run: curl --max-time 20 -sSL 'https://morrow-health-yuuze2.wayback654.chatgpt.site/' | grep -oE '<title>[^<]{0,100}' | head -1
