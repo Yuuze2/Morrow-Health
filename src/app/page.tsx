@@ -6,7 +6,7 @@ import { ApiFailure, read, start } from './_components/api'
 import { Review, Results } from './_components/completion'
 import { steps, titles } from './_components/answers'
 import { StepForm } from './_components/step-form'
-import './style.css'
+import { Brand, Help, Icon, Welcome } from './_components/brand'
 
 type View = 'loading' | 'start' | 'retry' | Progress
 
@@ -57,42 +57,43 @@ export default function Home() {
   const step = editing ?? (typeof next === 'number' ? next : undefined)
   const count = next === undefined ? 0 : typeof next === 'number' ? next - 1 : 3
 
-  return <main>
-    <aside>
-      <div className="brand"><svg viewBox="0 0 32 32" width="32" aria-hidden="true">
-        <path d="M2 9C14 9 16 16 16 27C5 26 2 19 2 9M15 12Q17 2 30 2Q31 21 19 24Q20 17 15 12" fill="currentColor" />
-      </svg>健康测评</div>
-      <ol>{steps.map(i => <li key={i} className={i <= count ? 'done' : ''} aria-current={step === i ? 'step' : undefined}>
-        <span>{i <= count ? '✓' : i}</span>{titles[i]}
-      </li>)}</ol>
-      <svg className="hills" viewBox="0 0 360 240" aria-hidden="true">
-        <circle cx="243" cy="94" r="57" fill="#f5c57a"/>
-        <path fill="#b8cdb1" d="M0 140Q55 78 153 128T360 85V240H0Z"/>
-        <path fill="#78a694" d="M0 180C135 209 196 80 360 152V240H0Z"/>
-        <path fill="#417668" d="M0 140C97 137 195 246 360 176V240H0Z"/>
-        <path fill="#235849" d="M0 222C165 250 174 178 360 200V240H0Z"/>
-      </svg>
-    </aside>
-    <section className="content">
-      {view === 'loading' && <p role="status">正在读取进度…</p>}
-      {view === 'retry' && <><h1>暂时无法读取进度</h1><p>请检查网络连接后重试。</p>
-        <button onClick={() => restore()}>重试恢复</button></>}
-      {view === 'start' && <>
-        <div className="eyebrow">3 步 · 7 项信息</div>
-        <h1>了解你的身体与目标</h1>
-        <p>这些信息将用于估算 BMI、每日建议摄入量和达成目标的日期。体验时请使用虚构数据。</p>
-        <button onClick={() => restore(true)}>开始测评</button>
-        <p className="hint">每步确认后自动保存。使用同一浏览器再次打开，即可继续填写。</p>
-      </>}
-      {data && <>
-        <div className="eyebrow" role="status">{step ? '第 ' + step + ' 步' : '进度'} · 已保存 {count} / 3 步</div>
-        {step ? <StepForm key={step + '-' + data.revision} step={step} progress={data}
-          onRestore={show} onExpired={expire}
-          onBack={next === 'submit' || (editing && step === 1)
-            ? () => edit(undefined) : step > 1 ? () => edit(step === 3 ? 2 : 1) : undefined} />
-          : next === 'result' ? <Results onExpired={expire} />
-          : <Review progress={data} onEdit={edit} onRestore={show} onExpired={expire} />}
-      </>}
-    </section>
-  </main>
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [step, next])
+
+  return <>
+    <header>
+      <Brand />
+      <Help />
+    </header>
+    <main>
+      {view === 'loading' && <div className="center" role="status"><i className="spinner" />正在读取进度…</div>}
+      {view === 'retry' && <section className="center">
+        <h1>暂时无法读取进度</h1><p>请检查网络连接后重试。</p>
+        <button onClick={() => restore()}>重试恢复</button>
+      </section>}
+      {view === 'start' && <Welcome start={() => restore(true)} />}
+      {data && <div className="workspace">
+        <div className="shore" aria-hidden="true" />
+        <section className="content">
+          {next !== 'result' && <>
+            <div className="status" role="status">
+              <span>{step ? '第 ' + step + ' 步' : '提交前核对'}</span>
+              <span>{count > 0 && <Icon name="check" />}{count > 0 ? '已保存 ' + count + ' / 3 步' : '每步确认后自动保存'}</span>
+            </div>
+            <ol className="progress">{steps.map(i => <li key={i} className={i <= count ? 'done' : ''}
+              aria-current={step === i ? 'step' : undefined}>{titles[i]}</li>)}</ol>
+          </>}
+          <div className="scene" key={step ?? next}>
+            {step ? <StepForm key={step + '-' + data.revision} step={step} progress={data}
+              onRestore={show} onExpired={expire}
+              onBack={next === 'submit' || (editing && step === 1)
+                ? () => edit(undefined) : step > 1 ? () => edit(step === 3 ? 2 : 1) : undefined} />
+              : next === 'result' ? <Results answers={data.answers} onExpired={expire} />
+              : <Review progress={data} onEdit={edit} onRestore={show} onExpired={expire} />}
+          </div>
+        </section>
+      </div>}
+    </main>
+  </>
 }

@@ -6,5 +6,5 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   { rules: { '@typescript-eslint/no-explicit-any': 'error' } },
-  { ignores: ['.next/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['tmp/**', 'output/**', '.next/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**'] },
 ])

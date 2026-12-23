@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fields, validateStep, type Answers, type Progress, type SaveStep, type Step } from '@/contracts/assessment'
-import { AnswerList, choices, labels, titles, units } from './answers'
+import { AnswerList, choices, labels, units } from './answers'
+import { Icon } from './brand'
 import { ApiFailure, read, save } from './api'
 
 type Feedback =
@@ -89,9 +90,9 @@ export function StepForm({ step, progress, onRestore, onExpired, onBack }: Props
     }
     void send(command)
   }} autoComplete="off">
-    <h1>{titles[step]}</h1>
-    <p className="intro">{['', '请填写虚构的性别和实际年龄。', '按公制填写，体重最多保留一位小数。', '平时多久运动一次？'][step]}</p>
-    <fieldset disabled={disabled} onChange={() => { if (error) setState({ kind: 'editing' }) }}>
+    <h1>{['', '先来认识一下你', '你的目标是什么？', '平时多久运动一次？'][step]}</h1>
+    <p className="intro">{['', '请用虚构信息体验，数据将用于估算能量需求。', '按公制填写，体重可保留一位小数。', '选最接近日常的一项，散步和骑车也可以算。'][step]}</p>
+    <fieldset className={'fields step-' + step} disabled={disabled} onChange={() => { if (error) setState({ kind: 'editing' }) }}>
       {fields[step].map(key => {
         const invalid = error?.field === key
         if (key === 'sex' || key === 'goal' || key === 'exerciseFrequency') {
@@ -99,12 +100,12 @@ export function StepForm({ step, progress, onRestore, onExpired, onBack }: Props
             <legend>{labels[key]}</legend>
             <div className="choices">{Object.entries(choices[key]).map(([value, label]) =>
               <label key={value}><input name={key} type="radio" value={value}
-                defaultChecked={progress.answers[key] === value} />{label}</label>)}</div>
+                defaultChecked={progress.answers[key] === value} /><Icon name={value} />{label}<i /></label>)}</div>
           </fieldset>
         }
         return <label key={key} className="number">
           {labels[key]}<span className="entry">
-            <input name={key} defaultValue={progress.answers[key]} placeholder="请输入"
+            <input name={key} defaultValue={progress.answers[key]} placeholder={{ age: '18 – 99', heightCm: '90 – 243', weightKg: '25 – 300', targetWeightKg: '25 – 300' }[key]}
               aria-invalid={invalid} aria-describedby={invalid ? 'error' : undefined}
               inputMode={units[key] === 'kg' ? 'decimal' : 'numeric'} />
             <span>{units[key]}</span>
@@ -131,7 +132,7 @@ export function StepForm({ step, progress, onRestore, onExpired, onBack }: Props
     </div>}
     {(state.kind === 'busy' || !disabled) && <div className="actions">
       {onBack && <button type="button" disabled={disabled} className="secondary" onClick={onBack}>返回</button>}
-      <button type="submit" disabled={disabled}>{disabled ? '正在核对进度…' : '保存并继续'}</button>
+      <button type="submit" disabled={disabled}>{disabled ? '正在核对进度…' : '保存并继续'}<Icon name="arrow" /></button>
     </div>}
   </form>
 }

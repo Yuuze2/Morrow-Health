@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Progress, Step } from '@/contracts/assessment'
+import { Icon } from './brand'
+import type { Answers, Progress, Step } from '@/contracts/assessment'
 import type { Result } from '@/contracts/result'
-import { AnswerList, steps, titles } from './answers'
+import { AnswerList, choices, steps, titles } from './answers'
 import { ApiFailure, pay, read, readResult, submit } from './api'
 
 type SessionProps = { onExpired: () => void }
@@ -47,7 +48,7 @@ export function Review({ progress, onEdit, onRestore, onExpired }: ReviewProps) 
   }
 
   return <>
-    <h1>三步已保存，待提交</h1>
+    <h1>最后，核对一下</h1>
     {steps.map(i => <section className="group" key={i}>
       <h2>{titles[i]}</h2>
       <button className="link" aria-label={'修改' + titles[i]} disabled={state !== 'ready'}
@@ -58,13 +59,13 @@ export function Review({ progress, onEdit, onRestore, onExpired }: ReviewProps) 
     {message && <p id="error" role="alert">{message}</p>}
     <div className="actions">
       <button disabled={state === 'busy'} onClick={confirm}>
-        {state === 'pending' ? '重新核对' : state === 'busy' ? '正在核对…' : '确认提交'}
+        {state === 'pending' ? '重新核对' : state === 'busy' ? '正在生成健康报告…' : '确认提交'}
       </button>
     </div>
   </>
 }
 
-export function Results({ onExpired }: SessionProps) {
+export function Results({ onExpired, answers }: SessionProps & { answers: Answers }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState({ afterPayment: false })
   const [view, setView] = useState<Result | 'loading' | 'paying' | 'retry'>('loading')
@@ -87,7 +88,8 @@ export function Results({ onExpired }: SessionProps) {
   }
 
   async function confirmPayment() {
-    dialog.current?.close()
+    if (!dialog.current?.open) return
+    dialog.current.close()
     setView('paying')
     try {
       await pay()
@@ -103,31 +105,57 @@ export function Results({ onExpired }: SessionProps) {
     <p role="alert">请检查网络连接，重新核对当前权益。</p>
     <button onClick={() => refresh(query.afterPayment)}>重试读取结果</button>
   </>
-  if (typeof view === 'string') return <p role="status">
-    {view === 'paying' ? '正在确认开通…' : '正在读取测评结果…'}
-  </p>
+  if (typeof view === 'string') return <div className="center" role="status"><i className="spinner" />
+    {view === 'paying' ? '正在确认开通…' : '正在读取健康报告…'}
+  </div>
 
-  return <>
-    <h1>测评已完成</h1>
-    <dl>
-      <div><dt>身体质量指数（BMI）</dt><dd>{view.bmi.toFixed(2)}</dd></div>
-      {view.access === 'full' && <>
-        <div><dt>建议摄入量</dt><dd>{view.dailyCalories} kcal/天</dd></div>
-        <div><dt>目标日期</dt><dd>{view.targetDate}</dd></div>
-      </>}
-    </dl>
-    {view.access === 'preview' && <>
-      <p className="hint">{view.upgradeMessage}</p>
+  return <article className="report">
+    {query.afterPayment && view.access === 'full' &&
+      <p className="success" role="status"><Icon name="check"/>模拟支付成功，已解锁完整报告</p>}
+    <div className="kicker">{view.access === 'preview' ? '免费报告' : '会员报告'}</div>
+    <h1>你的健康报告</h1>
+    <section className="bmi">
+      <div><h2>身体质量指数（BMI）</h2>
+        <strong>{view.bmi.toFixed(2)}</strong><small>kg/m²</small>
+        <p>体重（kg）除以身高（m）的平方</p>
+      </div>
+      <Icon name="scale" />
+    </section>
+    <Goal answers={answers} />
+    {view.access === 'full' ? <>
+      <section className="metric"><Icon name="leaf"/><div><h2>每日建议摄入量</h2>
+        <strong>{view.dailyCalories} <small>kcal/天</small></strong>
+        <p>已计入{answers.goal === 'lose' ? '减重' : '维持体重'}目标和你选择的运动频率（{answers.exerciseFrequency && choices.exerciseFrequency[answers.exerciseFrequency]}）。</p>
+      </div></section>
+      <section className="metric"><Icon name="date"/><div><h2>预计目标日期</h2>
+        <strong>{view.targetDate}</strong>
+        <p>{answers.goal === 'lose' ? '从提交日算起，每减 1 kg 按 14 天估算，不足一天按一天计。' : '当前体重已与目标一致，目标日期就是提交当天。'}</p>
+      </div></section>
+    </> : <section className="offer">
+      <h2>每天吃多少，多久能达标？</h2>
+      <p>{view.upgradeMessage}。</p>
       {query.afterPayment && <p role="alert" id="error">当前尚未开通，请重试。</p>}
-      <div className="actions"><button onClick={() => dialog.current?.showModal()}>解锁完整结果</button></div>
+      <button onClick={() => dialog.current?.showModal()}><Icon name="lock" />解锁完整报告<Icon name="arrow" /></button>
       <dialog ref={dialog} aria-labelledby="payment-title">
-        <h2 id="payment-title">模拟支付</h2>
-        <p className="hint">确认后可查看每日建议摄入量和目标日期。本次体验不会扣款。</p>
-        <div className="actions">
-          <button className="secondary" onClick={() => dialog.current?.close()}>稍后再说</button>
-          <button onClick={confirmPayment}>确认模拟支付</button>
-        </div>
+        <button className="plain close" aria-label="关闭" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+        <div className="kicker">Morrow 会员</div>
+        <h2 id="payment-title">解锁你的完整报告</h2>
+        <div className="detail"><Icon name="leaf"/><div><h3>每天摄入多少能量？</h3><p>结合运动频率和体重目标，查看每日热量估算。</p></div></div>
+        <div className="detail"><Icon name="date"/><div><h3>预计何时到达目标？</h3><p>查看预计日期和具体的推算方式。</p></div></div>
+        <p className="safe"><Icon name="lock"/>仅模拟支付，不会真实扣款。</p>
+        <button onClick={confirmPayment}>确认模拟支付<Icon name="arrow" /></button>
+        <button className="plain later" onClick={() => dialog.current?.close()}>稍后再说</button>
       </dialog>
-    </>}
-  </>
+    </section>}
+  </article>
+}
+
+function Goal({ answers }: { answers: Answers }) {
+  const { weightKg, targetWeightKg, heightCm } = answers
+  if (weightKg === undefined || targetWeightKg === undefined || heightCm === undefined) return null
+  const difference = (weightKg * 10 - targetWeightKg * 10) / 10
+  return <section className="goal">
+    <h2>{difference ? '距离目标还有 ' + difference + ' kg' : '你的目标是维持当前体重'}</h2>
+    <p>身高 {heightCm} cm，当前 {weightKg} kg，目标 {targetWeightKg} kg。</p>
+  </section>
 }
