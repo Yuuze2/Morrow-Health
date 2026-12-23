@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
+import { mkdir, readFile } from 'node:fs/promises'
 
 const stage = process.argv[2] ?? 'all'
 if (!['all', 'integration', 'http', 'browser', 'independent'].includes(stage)) throw new Error('未知测试层')
@@ -36,6 +37,28 @@ async function run(command, ...args) {
   const [code] = await once(launch(command, ...args), 'exit')
   if (code !== 0) throw new Error(command + ' 执行失败')
 }
+// 检查真实运行结果。防止删除用例、跳过或独立过滤后仍把缩小的套件当全量。
+async function verifySuite(name, minimum, playwright = false) {
+  await mkdir('test-results', { recursive: true })
+  const path = 'test-results/' + name + '.json'
+  if (playwright) {
+    env.SUITE_REPORT = path
+    await run('playwright', 'test', 'tests/' + name)
+    delete env.SUITE_REPORT
+  } else {
+    await run('vitest', 'run', 'tests/' + name, '--reporter=default', '--reporter=json', '--outputFile.json=' + path)
+  }
+  const report = JSON.parse(await readFile(path, 'utf8'))
+  const passed = playwright ? report.stats.expected : report.numPassedTests
+  const total = playwright
+    ? passed + report.stats.skipped + report.stats.flaky + report.stats.unexpected
+    : report.numTotalTests
+  if (!Number.isSafeInteger(passed) || passed < minimum || passed !== total) {
+    throw new Error(name + ' 存在未通过或缺失用例')
+  }
+  console.log(name + ' ' + passed + '/' + total)
+}
+
 async function port() {
   const server = createServer().listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -58,7 +81,7 @@ try {
   await run('prisma', 'migrate', 'deploy')
   const { rows: [scope] } = await db.query('SELECT current_schema() AS name, count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL')
   if (scope.name !== schema || !Number(scope.count)) throw new Error('迁移 schema 错误')
-  if (stage === 'all') await run('vitest', 'run', 'tests/unit')
+  if (stage === 'all') await verifySuite('unit', 237)
   const endpoint = await port()
   env.APP_ORIGIN = 'http://127.0.0.1:' + endpoint
   await run('next', 'build', '--webpack')
@@ -94,9 +117,9 @@ try {
     const [code] = await once(suite, 'exit')
     process.exitCode = verified && code === 0 ? 0 : 1
   }
-  if (stage === 'all' || stage === 'integration') await run('vitest', 'run', 'tests/integration', '--bail=3')
-  if (stage === 'all' || stage === 'http') await run('playwright', 'test', 'tests/http')
-  if (stage === 'browser') await run('playwright', 'test', 'tests/browser')
+  if (stage === 'all' || stage === 'integration') await verifySuite('integration', 175)
+  if (stage === 'all' || stage === 'http') await verifySuite('http', 13, true)
+  if (stage === 'browser') await verifySuite('browser', 10, true)
 } finally {
   if (app && app.exitCode === null && app.signalCode === null) {
     app.kill('SIGTERM')

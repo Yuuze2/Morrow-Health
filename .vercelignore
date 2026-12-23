@@ -1,0 +1,14 @@
+tmp/
+output/
+docs/
+tests/
+test-results/
+playwright-report/
+*.log
+.env*
+.git/
+.github/
+node_modules/
+.next/
+*.tsbuildinfo
+supabase/

@@ -1,5 +1,5 @@
 {
-  "name": "bosstest",
+  "name": "morrow-health",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.15.0",
@@ -13,6 +13,7 @@
     "typecheck": "prisma generate && next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "test": "node scripts/test.mjs",
+    "test:all": "node scripts/verify.mjs",
     "test:unit": "vitest run tests/unit",
     "test:integration": "node scripts/test.mjs integration",
     "test:http": "node scripts/test.mjs http",

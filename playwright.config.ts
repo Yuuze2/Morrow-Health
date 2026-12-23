@@ -4,7 +4,10 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   workers: 1,
   forbidOnly: true,
-  reporter: 'list',
+  outputDir: 'test-results/playwright',
+  reporter: process.env.SUITE_REPORT
+    ? [['list'], ['json', { outputFile: process.env.SUITE_REPORT }]]
+    : 'list',
   use: {
     baseURL: process.env.APP_ORIGIN,
     channel: process.env.CHROME_CHANNEL,
