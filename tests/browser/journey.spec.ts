@@ -10,7 +10,14 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 test('手机端从首次填写到重入、关闭弹窗、开通与刷新，另一浏览器始终隔离', async ({ page, context, browser, baseURL }) => {
   const writes: string[] = []
   context.on('request', request => {
-    if (request.method() !== 'GET') writes.push(new URL(request.url()).pathname)
+    const url = new URL(request.url())
+    // 公网 CDN 注入的浏览器检查单独记录。应用仍须逐项匹配完整写入序列。
+    if (url.origin === baseURL && url.hostname.endsWith('.chatgpt.site') &&
+        url.pathname.startsWith('/cdn-cgi/challenge-platform/')) {
+      if (request.method() !== 'GET') console.log('Cloudflare browser check', request.method())
+      return
+    }
+    if (request.method() !== 'GET') writes.push(url.pathname)
   })
   await page.goto('/')
   await button(page, '测评说明').click()

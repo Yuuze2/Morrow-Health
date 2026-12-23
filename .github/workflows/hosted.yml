@@ -21,6 +21,14 @@ jobs:
           pnpm exec playwright install --with-deps chromium
       - name: Exercise the public deployment with two new browser contexts
         run: pnpm exec playwright test --config scripts/hosted.config.mjs
+      - name: Compare preview, membership and payment replay on mobile and desktop
+        run: pnpm exec node scripts/hosted-report.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-screens
+          path: test-results/public-screens/*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Show the page title on failure
         if: failure()
         run: curl --max-time 20 -sSL 'https://morrow-health-yuuze2.wayback654.chatgpt.site/' | grep -oE '<title>[^<]{0,100}' | head -1
