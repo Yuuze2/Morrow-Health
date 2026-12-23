@@ -32,3 +32,5 @@ jobs:
           docker pull postgres:16-alpine
       - name: Verify types, lint, migrations, unit, integration, HTTP, independent, browser and build
         run: pnpm test:all
+      - name: Check reproducible deployment artifacts
+        run: node scripts/edge/prepare.mjs

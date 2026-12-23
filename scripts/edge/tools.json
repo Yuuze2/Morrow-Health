@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@prisma/adapter-pg": "6.19.3",
+    "@prisma/client": "6.19.3",
+    "pg": "8.16.3",
+    "esbuild": "0.25.12",
+    "deno": "2.5.6"
+  }
+}

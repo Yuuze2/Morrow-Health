@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Yuuze2/Morrow-Health/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yuuze2/Morrow-Health/actions/workflows/ci.yml)
 
-[临时演示](https://e0d25ae0c37f2c.app.lhr.life) · 当前链接依赖演示进程，可能变更。[验证记录](docs/release.md) · [API 与 cURL](docs/api.md) · [AI 协作复盘](docs/ai-collaboration.md)
+[在线演示](https://morrow-health-yuuze2.wayback654.chatgpt.site) · [公网浏览器验收](https://github.com/Yuuze2/Morrow-Health/actions/runs/51298851064) · [验证记录](docs/release.md) · [API 与 cURL](docs/api.md) · [AI 协作复盘](docs/ai-collaboration.md)
 
 Morrow 是一个免注册的三步健康测评。用户填写七项信息，离开后可以从上次确认的步骤继续。提交后先看到 BMI 和目标体重差，确认模拟支付后再查看每日建议摄入量与预计目标日期。全程无需银行卡，模拟支付不会扣款。
 
@@ -11,6 +11,10 @@ Morrow 是一个免注册的三步健康测评。用户填写七项信息，离�
 | 设定目标 | 免费报告 | 确认开通 | 完整报告 |
 | --- | --- | --- | --- |
 | ![体重输入](docs/screenshots/goal.png) | ![免费结果](docs/screenshots/free.png) | ![支付弹窗](docs/screenshots/dialog.png) | ![会员结果](docs/screenshots/report.png) |
+
+## 在线体验
+
+演示站点由 Sites 托管 Next.js 生产页面，Supabase Edge Functions 执行同一组 Route Handlers。无需注册或开发者账号。[部署与验证方法](docs/deployment.md)包含浏览器证据和环境配置。验收时一条网络线路访问首页收到 Cloudflare 403，GitHub Actions 能直接访问。遇到 403 可按下方步骤在本地运行，使用全新的会话体验。
 
 ## 两分钟复现
 
@@ -102,7 +106,7 @@ flowchart TD
 | --- | --- |
 | BMI | 体重 kg 除以身高 m 的平方，四舍五入至两位小数。减重目标按未舍入值校验 BMI ≥ 18.5 |
 | 每日摄入量 | (10 × 体重 kg + 6.25 × 身高 cm − 5 × 年龄 + 性别系数) × 运动系数 × 目标系数，四舍五入取整 |
-| 日期 | 提交的 UTC 日历日加上向上取整的体重差 kg × 14 天。维持目标取提交日 |
+| 日期 | 提交的 UTC 日历日加上⌈体重差 kg × 14⌉ 天。维持目标取提交日 |
 
 性别系数女 −161、男 5。运动频率从不、每月数次、每周数次、几乎每天依次取 1.2、1.3、1.5、1.7。减重系数 0.9，维持系数 1。
 
@@ -132,7 +136,7 @@ flowchart TD
 先按 [完整 cURL](docs/api.md#复现支付和重放)创建新样本，或直接用交付材料内已支付样本。将 `BASE_URL` 设为对应环境的源。下方命令在 Bash 中交互读取仅含值的 sessionId，不把凭证写入命令历史。连续执行两次后结果相同。不同数据库的 Session 相互独立。
 
 ```bash
-export BASE_URL=https://e0d25ae0c37f2c.app.lhr.life
+export BASE_URL=https://morrow-health-yuuze2.wayback654.chatgpt.site
 read -rs -p "sessionId " SID
 printf '\n'
 curl -fsS -b "sessionId=$SID" "$BASE_URL/result"

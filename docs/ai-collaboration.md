@@ -28,6 +28,10 @@
 
 用 `git log --oneline -- tests/independent/support.mjs tests/integration/snapshot.test.ts` 找到排序修复。对照[真实回归测试](../tests/integration/snapshot.test.ts)，正常开通后故意在事务里写另一人的订阅。改状态及首次时间会报错，仅执行 `status=status` 也会因为 xmin 改变而报错。回滚后同一断言再次通过。X13 最终记录下标 1 → 1。
 
+### 公网验收时又遇到一次多报
+
+首次[远程浏览器运行](https://github.com/Yuuze2/Morrow-Health/actions/runs/51294442234)在关闭弹窗后发现多出一条 POST。日志中多出的路径是托管平台的 `/cdn-cgi/challenge-platform/`。测试现在只对本站同源的这一类请求单独计数，应用仍逐条检查写入路径及顺序，关闭时支付次数为零，确认后恰好一次。[复验记录](https://github.com/Yuuze2/Morrow-Health/actions/runs/51298851064)同时给出两种宽度的页面和响应字段。
+
 ### 人的决策与证据边界
 
 项目记录能确认用户要求沿用 D01–D04、保留独立断言、处理版本耗尽、按稳定主键比较、追加迁移并授权公开和使用免费资源。复现、代码实现、截图检查和自动化结果由 Codex 执行。没有记录证明用户亲自执行 SQL、逐行编写初始迁移或亲自运行上述反例。可追溯的修正已列在上文。

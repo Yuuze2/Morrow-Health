@@ -4,7 +4,9 @@
 
 ## 本次复验
 
-2026-12-23，在开发目录和按公开版内容重新安装锁文件的目录各执行一轮 `pnpm test:all`。两轮退出码均为 0，单元 237、集成 175、HTTP 13、独立 456、补测 16、Chrome 10，另通过 TypeScript、ESLint 与生产构建。独立矩阵设置 complete=true、filter=null，失败、阻塞和环境错误为 0。11 个 Q 项另行评估，各测试层存在交集。
+2026-12-23，在开发目录和按公开版内容重新安装锁文件的目录各执行一轮 `pnpm test:all`。这两轮退出码均为 0，单元 237、集成 175、HTTP 13、独立 456、补测 16、Chrome 10，另通过 TypeScript、ESLint 与生产构建。独立矩阵设置 complete=true、filter=null，失败、阻塞和环境错误为 0。11 个 Q 项另行评估，各测试层存在交集。
+
+接入托管环境后，第三次本地 `pnpm test:all` 仍全部通过。首次独立打包时，Prisma 从工具子包解析客户端失败。将临时 schema 上移一级并使用根目录生成器后，`node scripts/edge/prepare.mjs` 成功生成函数和 31 项公开资源。
 
 Chrome 在 390 和 1440 像素视口实际完成两端旅程。DesignDNA 在 390、768、1440 三个宽度检查首页，两轮均未报告横向溢出和遮挡。根据截图调整平板辅助文案的位置、手机换行和对话框动效。图片为本项目生成的原创场景，图标使用自绘 SVG。界面仅使用样本数据和真实接口响应。
 
@@ -35,7 +37,7 @@ Chrome 在 390 和 1440 像素视口实际完成两端旅程。DesignDNA 在 390
 | 021 | 技术栈与 API | Node.js 24、TypeScript strict、Zod、HTTP 错误矩阵 |
 | 022 | PostgreSQL | 两条迁移已应用到 Supabase。D 组核对关系、约束与权限 |
 | 023 | 一键测试 | 两次本机构建、独立 CI，检查各层执行数量和跳过 |
-| 024 | 公网演示 | [临时演示](https://e0d25ae0c37f2c.app.lhr.life)，HTTPS 首页和完整 API 重放通过。当前为临时地址，长期托管待接入。 |
+| 024 | 公网演示 | [在线演示](https://morrow-health-yuuze2.wayback654.chatgpt.site)，[公网实测](https://github.com/Yuuze2/Morrow-Health/actions/runs/51298851064)在 390、1440 像素通过，核对恢复、关闭、支付、重放、刷新与隔离。一条本地网络线路访问托管域名时返回 Cloudflare 403。 |
 | 025 | cURL | [建号到重放](api.md#复现支付和重放)，实际检查支付前后和 401 |
 | 026 | 专用样本 | 独立虚构会话，已在演示库核对 active、来源版本、有效期及重放。凭证私下交付 |
 | 027 | 仓库 | [公开源码](https://github.com/Yuuze2/Morrow-Health)与可复现命令 |
